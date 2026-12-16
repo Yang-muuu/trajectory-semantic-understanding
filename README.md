@@ -19,7 +19,7 @@
 
 ## 2. 教师快速复查与离线复现指南（无需赛事数据与外部 API）
 
-环境要求：Python 3.10+（推荐 Python 3.12），依赖安装 `pip install -r requirements.txt`（可选 GPU 加速 PyTorch，CPU 亦可完整复现前两步）。
+环境要求：**Python 3.12+**（`src/main.py` 强制校验 `>= 3.12`），依赖安装 `pip install -r requirements.txt`（可选 GPU 加速 PyTorch，CPU 亦可完整复现前两步）。
 
 ### 步骤一：运行 616 项纯离线单元测试（约 6–15 秒）
 
@@ -32,11 +32,19 @@ pytest -p no:cacheprovider tests/ -q
 ### 步骤二：运行端到端合成航迹演示（约 3 秒，CPU 离线模式）
 
 ```bash
+# Linux / macOS / Git Bash
 python demo_synthetic/generate_demo.py
 LLM_SIMULATE=1 B01_TORCH_DEVICE=cpu python src/main.py \
     --input-dir demo_synthetic/input \
-    --output-dir demo_synthetic/output \
+    --out-dir demo_synthetic/output \
     --task all
+```
+
+```powershell
+# Windows PowerShell
+python demo_synthetic/generate_demo.py
+$env:LLM_SIMULATE="1"; $env:B01_TORCH_DEVICE="cpu"
+python src/main.py --input-dir demo_synthetic/input --out-dir demo_synthetic/output --task all
 ```
 
 预期结果：在 `demo_synthetic/output/submission.jsonl` 生成 9/9 条符合目标 Schema 的结构化预测（含 6 题 Task 1 与 3 题 Task 2），0 校验错误。
@@ -48,10 +56,11 @@ LLM_SIMULATE=1 B01_TORCH_DEVICE=cpu python src/main.py \
 python scripts/pre_push_security_audit.py
 
 # 2) 核心组件消融与 0%–70% 随机丢点压力测试（RTX 4060 约 3.3 分钟）
-python experiments/run_component_ablations.py --out experiments/results_component_ablations.json
+# 建议输出至新文件名，避免覆盖已提交的完整快照（含历史 v8 权重对照行需额外提供 --v8-weights）
+python experiments/run_component_ablations.py --out experiments/repro_ablations.json
 
 # 3) 不规则采样液态神经网络（MS-TCN vs BiGRU-dt vs BiCfC）对照实验（RTX 4060 约 13 分钟）
-python experiments/run_cfc_irregular_benchmark.py --out experiments/results_cfc_benchmark.json
+python experiments/run_cfc_irregular_benchmark.py --out experiments/repro_cfc_benchmark.json
 ```
 
 ---

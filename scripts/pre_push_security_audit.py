@@ -29,7 +29,7 @@ FORBIDDEN_CONTENT_PATTERNS = [
     ("GitHub PAT", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b")),
     ("Personal Windows path (C:\\Users)", re.compile(r"C:\\Users\\|C:/Users/", re.I)),
     ("Local workspace path (D:\\aii)", re.compile(r"D:\\aii|D:/aii", re.I)),
-    ("Private team slug", re.compile(r"101组", re.I)),
+    ("Private team slug", re.compile("101\u7ec4", re.I)),
     ("Real competition sample/track ID", re.compile(r"\b(?:(?:seg|reg|retrieval)_00\d{4}|traj_0\d{5})\b")),
 ]
 

@@ -103,8 +103,8 @@
       "avg_macro_f1": 0.9783,
       "avg_segment_f1": 0.9826,
       "params": {
-        "backbone": 11863711,
-        "readout": 49280,
+        "backbone": 11851776,
+        "readout": 61215,
         "total": 11912991
       },
       "latency_ms_per_track": 7.14
@@ -133,8 +133,8 @@
       "avg_macro_f1": 0.9782,
       "avg_segment_f1": 0.9768,
       "params": {
-        "backbone": 11863711,
-        "readout": 49280,
+        "backbone": 11851776,
+        "readout": 61215,
         "total": 11912991
       },
       "latency_ms_per_track": 4.194
@@ -187,8 +187,8 @@
       "avg_macro_f1": 0.9433,
       "avg_segment_f1": 0.96,
       "params": {
-        "backbone": 4630815,
-        "readout": 32896,
+        "backbone": 4622848,
+        "readout": 40863,
         "total": 4663711
       },
       "latency_ms_per_track": 4.781

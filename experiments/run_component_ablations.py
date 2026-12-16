@@ -324,7 +324,8 @@ def main() -> None:
     print(f"[ABLATION] Device: {device_name} | PyTorch {torch.__version__}", flush=True)
 
     seg_v9 = ns.TrajectorySegmenter(ns.DEFAULT_WEIGHTS)
-    m1_v9_params = _param_breakdown(seg_v9.model, ("head_", "embed_"))
+    m1_head_prefs = ("alt_head", "spd_head", "planar_head", "phase_head", "embed_head", "attention_score")
+    m1_v9_params = _param_breakdown(seg_v9.model, m1_head_prefs)
     print("[ABLATION] Model #1 v9 params:", m1_v9_params, flush=True)
 
     # Generate independent held-out synthetic tracks (seed=202602, 400 tracks)
@@ -380,7 +381,7 @@ def main() -> None:
         m_v8 = _eval_paths_against_truth(p_v8, truth_c)
         exp2_model1["model1_v8_4.66M_viterbi"] = {
             **m_v8,
-            "params": _param_breakdown(seg_v8.model, ("head_", "embed_")),
+            "params": _param_breakdown(seg_v8.model, m1_head_prefs),
             "latency_ms_per_track": round(1000.0 * lat_v8 / len(clean_400), 3),
         }
         seg_v8.to_cpu()
