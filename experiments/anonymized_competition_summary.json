@@ -122,6 +122,10 @@
         "task1": 5097.2,
         "task2": 2270.3
       },
+      "ranking_questions": 100,
+      "rank_valid": 100,
+      "rank_repaired": 0,
+      "rank_thinking_count": 100,
       "rank_top10_replacements": 30
     },
     {
@@ -136,16 +140,19 @@
         "task2": 3951.8
       },
       "wall_clock_timestamps_cst": {
+        "initial_started_at": "2026-12-15 21:12:29",
         "restarted_at": "2026-12-15 21:26:55",
         "submission_jsonl_written_at": "2026-12-16 00:00:52",
         "submission_zip_packaged_at": "2026-12-16 00:00:54",
-        "official_deadline": "2026-12-15 24:00:00",
+        "official_deadline": "2026-12-16 00:00:00",
         "wall_clock_span_to_zip_s": 9239,
         "missed_deadline_seconds": 54
       },
       "telemetry": {
         "submission_lines": 300,
         "validation_errors_count": 0,
+        "metric_log_records": 586,
+        "metric_log_errors": 0,
         "choice_questions_llm": 120,
         "choice_questions_1d_geometric": 80,
         "choice_votes_total": 223,
@@ -160,6 +167,7 @@
         "ranking_questions": 100,
         "rank_valid": 100,
         "rank_repaired": 0,
+        "rank_thinking_count": 100,
         "rank_pass2_used": 77,
         "rank_pass2_top1_changed": 2,
         "rank_pass2_errors": 0,
