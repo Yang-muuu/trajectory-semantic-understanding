@@ -1,0 +1,121 @@
+{
+  "schema_version": "1.0-anonymized-aggregate",
+  "nda_notice": "This file contains ONLY anonymized aggregate dataset scales, public leaderboard scores, and aggregate run telemetry reported in the course project report. Zero competition track IDs, question IDs, coordinates, prompts, raw logs, or predictions are included. Raw competition artifacts remain sealed locally under competition confidentiality rules and are available for instructor compliance verification upon request.",
+  "dataset_aggregates": {
+    "stage1_validation": {
+      "task1_questions": 100,
+      "task1_segment_questions": 50,
+      "task1_region_questions": 50,
+      "task2_queries": 50,
+      "task2_corpus_tracks": 2000,
+      "task2_total_points": 483657
+    },
+    "stage2_a_board_eval": {
+      "task1_questions": 200,
+      "task1_subtypes": {
+        "1A_narrative": 20,
+        "1B_sequence": 80,
+        "1C_region_rule": 20,
+        "1D_pure_spatial": 80
+      },
+      "task1_median_dt_range_s": [1.6, 64.0],
+      "task1_median_dt_span_ratio": 40.0,
+      "task1_segment_median_dt_range_s": [1.79, 64.0],
+      "task1_region_median_dt_range_s": [1.6, 29.5],
+      "task2_queries": 100,
+      "task2_spatial_queries": 76,
+      "task2_mean_top_k": 12.61,
+      "task2_corpus_tracks": 15000,
+      "task2_total_points": 1798279,
+      "task2_points_per_track_range": [9, 3560],
+      "task2_max_gap_s": 910.0
+    }
+  },
+  "competition_versions": [
+    {
+      "version": "v1",
+      "submission_status": "online_submitted",
+      "a_board_score": 61.49,
+      "platform": "Kaggle 2xT4 (Qwen3-8B-AWQ, 1 worker)",
+      "total_seconds": 4909.1,
+      "stage_seconds": null
+    },
+    {
+      "version": "v6",
+      "submission_status": "online_submitted",
+      "a_board_score": 74.28,
+      "platform": "ModelScope A10 24GB (Qwen3.5-9B-AWQ vLLM, 4 workers)",
+      "total_seconds": 3947.6,
+      "stage_seconds": {"task1": 2747.8, "task2": 1072.8}
+    },
+    {
+      "version": "v7",
+      "submission_status": "offline_unsubmitted",
+      "a_board_score": null,
+      "platform": "ModelScope A10 24GB (Qwen3.5-9B-AWQ vLLM, 4 workers)",
+      "total_seconds": 4145.4,
+      "stage_seconds": {"task1": 2956.4, "task2": 1051.0}
+    },
+    {
+      "version": "v8",
+      "submission_status": "online_submitted",
+      "a_board_score": 81.84,
+      "platform": "ModelScope A10 24GB (Qwen3.5-9B-AWQ vLLM, 4 workers)",
+      "total_seconds": 5533.6,
+      "stage_seconds": {"task1": 4389.6, "task2": 1011.6},
+      "choice_votes_total": 215
+    },
+    {
+      "version": "v9",
+      "submission_status": "offline_unsubmitted",
+      "a_board_score": null,
+      "platform": "ModelScope A10 24GB (Qwen3.5-9B-AWQ vLLM, 4 workers)",
+      "total_seconds": 7528.3,
+      "stage_seconds": {"task1": 5097.2, "task2": 2270.3}
+    },
+    {
+      "version": "v10fix",
+      "submission_status": "offline_missed_deadline_by_54s",
+      "a_board_score": null,
+      "platform": "ModelScope A10 24GB (Qwen3.5-9B-AWQ vLLM, 6 workers)",
+      "program_internal_total_seconds": 9237.7,
+      "run_seconds": 9073.9,
+      "stage_seconds": {"task1": 5122.1, "task2": 3951.8},
+      "wall_clock_timestamps_cst": {
+        "restarted_at": "2026-12-15 21:26:55",
+        "submission_jsonl_written_at": "2026-12-16 00:00:52",
+        "submission_zip_packaged_at": "2026-12-16 00:00:54",
+        "official_deadline": "2026-12-15 24:00:00",
+        "wall_clock_span_to_zip_s": 9239,
+        "missed_deadline_seconds": 54
+      },
+      "telemetry": {
+        "submission_lines": 300,
+        "validation_errors_count": 0,
+        "choice_questions_llm": 120,
+        "choice_questions_1d_geometric": 80,
+        "choice_votes_total": 223,
+        "choice_retry": 0,
+        "choice_tiebreak_dist": {
+          "agree2": 52,
+          "primary": 32,
+          "majority": 21,
+          "unique_guard": 12,
+          "focused_tiebreak": 3
+        },
+        "ranking_questions": 100,
+        "rank_valid": 100,
+        "rank_repaired": 0,
+        "rank_pass2_used": 77,
+        "rank_pass2_top1_changed": 2,
+        "rank_pass2_errors": 0,
+        "salvage_triggers_total": 366,
+        "salvage_triggers_by_kind": {
+          "ranking": 177,
+          "choice": 171,
+          "json": 18
+        }
+      }
+    }
+  ]
+}

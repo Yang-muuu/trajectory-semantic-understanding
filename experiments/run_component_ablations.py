@@ -321,11 +321,14 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=ROOT / "experiments/results_component_ablations.json")
     args = parser.parse_args()
 
+    if args.v8_weights is not None and not args.v8_weights.is_file():
+        raise FileNotFoundError(f"--v8-weights file not found: {args.v8_weights}")
+
     t_start = time.perf_counter()
     device_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU"
-    print(f"[ABLATION] Device: {device_name} | PyTorch {torch.__version__}", flush=True)
-
     seg_v9 = ns.TrajectorySegmenter(ns.DEFAULT_WEIGHTS)
+    actual_dev = str(seg_v9.device)
+    print(f"[ABLATION] HostGPU: {device_name} | ExecutionDevice: {actual_dev} | PyTorch {torch.__version__}", flush=True)
     m1_head_prefs = ("alt_head", "spd_head", "planar_head", "phase_head", "embed_head", "attention_score")
     m1_v9_params = _param_breakdown(seg_v9.model, m1_head_prefs)
     print("[ABLATION] Model #1 v9 params:", m1_v9_params, flush=True)
@@ -445,7 +448,7 @@ def main() -> None:
 
     seg_v9.to_cpu()
     payload = {
-        "hardware": {"device": device_name, "torch": torch.__version__},
+        "hardware": {"device": device_name, "execution_device": actual_dev, "torch": torch.__version__},
         "wall_seconds": round(time.perf_counter() - t_start, 2),
         "exp1_cleaning": exp1_cleaning,
         "exp2_model1": exp2_model1,

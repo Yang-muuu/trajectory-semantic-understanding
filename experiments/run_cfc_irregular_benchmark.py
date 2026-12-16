@@ -95,6 +95,22 @@ def _extract_irregular_sequence(
     return feat, (dt / 30.0).astype(np.float32), labels
 
 
+def _per_frame_gn(x: torch.Tensor, norm: nn.GroupNorm) -> torch.Tensor:
+    """Apply GroupNorm strictly per frame ([B*T, C]) so padding never alters valid-frame statistics."""
+    bsz, ch, steps = x.shape
+    return norm(x.transpose(1, 2).reshape(-1, ch)).reshape(bsz, steps, ch).transpose(1, 2)
+
+
+class _PerFrameConvBlock(nn.Module):
+    def __init__(self, in_ch: int, out_ch: int):
+        super().__init__()
+        self.conv = nn.Conv1d(in_ch, out_ch, 1)
+        self.norm = nn.GroupNorm(8, out_ch)
+
+    def forward(self, x: torch.Tensor, mask_b1t: torch.Tensor) -> torch.Tensor:
+        return F.gelu(_per_frame_gn(self.conv(x), self.norm)) * mask_b1t
+
+
 class DilatedResBlock(nn.Module):
     def __init__(self, channels: int, dilation: int, dropout: float = 0.1):
         super().__init__()
@@ -104,10 +120,10 @@ class DilatedResBlock(nn.Module):
         self.norm2 = nn.GroupNorm(8, channels)
         self.drop = nn.Dropout(dropout)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        h = self.drop(F.gelu(self.norm1(self.conv1(x))))
-        h = self.drop(F.gelu(self.norm2(self.conv2(h))))
-        return x + h
+    def forward(self, x: torch.Tensor, mask_b1t: torch.Tensor) -> torch.Tensor:
+        h = self.drop(F.gelu(_per_frame_gn(self.conv1(x), self.norm1))) * mask_b1t
+        h = self.drop(F.gelu(_per_frame_gn(self.conv2(h), self.norm2))) * mask_b1t
+        return (x + h) * mask_b1t
 
 
 class CfCCell(nn.Module):
@@ -175,15 +191,11 @@ class TrajectoryBenchNet(nn.Module):
     def __init__(self, in_dim: int, variant: str, channels: int = 128, hidden: int = 96):
         super().__init__()
         self.variant = variant
-        self.stem = nn.Sequential(
-            nn.Conv1d(in_dim, channels, 1),
-            nn.GroupNorm(8, channels),
-            nn.GELU(),
-        )
-        self.tcn = nn.Sequential(*[DilatedResBlock(channels, d, dropout=0.1) for d in (1, 2, 4, 8, 16)])
+        self.stem = _PerFrameConvBlock(in_dim, channels)
+        self.tcn = nn.ModuleList([DilatedResBlock(channels, d, dropout=0.1) for d in (1, 2, 4, 8, 16)])
         if variant == "ms_tcn_only":
-            # Extra TCN projection to match representation width (192)
-            self.seq_layer = nn.Sequential(nn.Conv1d(channels, hidden * 2, 1), nn.GroupNorm(8, hidden * 2), nn.GELU())
+            # Extra per-frame TCN projection to match representation width (192)
+            self.seq_layer = _PerFrameConvBlock(channels, hidden * 2)
         elif variant == "ms_tcn_bigru_dt":
             self.seq_layer = nn.GRU(channels, hidden, num_layers=1, batch_first=True, bidirectional=True)
         elif variant == "ms_tcn_bicfc":
@@ -219,11 +231,13 @@ class TrajectoryBenchNet(nn.Module):
     def forward(self, x: torch.Tensor, dt: torch.Tensor, lengths: torch.Tensor) -> dict[str, torch.Tensor]:
         # x: [B, T, F], dt: [B, T], lengths: [B]
         mask = torch.arange(x.size(1), device=x.device)[None, :] < lengths[:, None]
-        # Zero padded positions before and after TCN to prevent padding-channel contamination.
-        x_masked = x * mask.unsqueeze(-1)
-        h = self.tcn(self.stem(x_masked.transpose(1, 2))) * mask.unsqueeze(1)
+        mask_b1t = mask.unsqueeze(1).to(dtype=x.dtype)
+        # Strictly mask input, stem, every dilated residual block, and sequence output.
+        h = self.stem((x * mask.unsqueeze(-1)).transpose(1, 2), mask_b1t)
+        for blk in self.tcn:
+            h = blk(h, mask_b1t)
         if self.variant == "ms_tcn_only":
-            out = self.seq_layer(h).transpose(1, 2)
+            out = self.seq_layer(h, mask_b1t).transpose(1, 2)
         elif self.variant == "ms_tcn_bigru_dt":
             ht = h.transpose(1, 2)
             packed = nn.utils.rnn.pack_padded_sequence(ht, lengths.cpu(), batch_first=True, enforce_sorted=False)
@@ -238,6 +252,38 @@ class TrajectoryBenchNet(nn.Module):
             "planar": self.head_planar(out),
             "phase": self.head_phase(out),
         }
+
+
+def _verify_padding_invariance(model: TrajectoryBenchNet, in_dim: int, device: torch.device) -> float:
+    """Verify valid-frame outputs are mathematically invariant to batch padding length and tail values."""
+    was_training = model.training
+    model.eval()
+    g = torch.Generator(device="cpu").manual_seed(777)
+    lengths = torch.tensor([23, 51, 88, 120], dtype=torch.long)
+    x_short = torch.randn((4, 120, in_dim), generator=g)
+    dt_short = torch.rand((4, 120), generator=g) * 2.0 + 0.05
+    # Extend to T=160 and inject large garbage values into ALL padded positions >= L
+    x_long = torch.full((4, 160, in_dim), 99.0)
+    dt_long = torch.full((4, 160), 77.0)
+    for b, L in enumerate(lengths.tolist()):
+        x_long[b, :L] = x_short[b, :L]
+        dt_long[b, :L] = dt_short[b, :L]
+        x_short[b, L:] = -88.0
+        dt_short[b, L:] = 55.0
+    with torch.inference_mode():
+        o1 = model(x_short.to(device), dt_short.to(device), lengths.to(device))
+        o2 = model(x_long.to(device), dt_long.to(device), lengths.to(device))
+    max_diff = 0.0
+    for h in HEAD_ORDER:
+        for b, L in enumerate(lengths.tolist()):
+            d = float((o1[h][b, :L] - o2[h][b, :L]).abs().max().item())
+            if d > max_diff:
+                max_diff = d
+    if was_training:
+        model.train()
+    if max_diff >= 1e-4:
+        raise RuntimeError(f"Padding invariance check failed for {model.variant}: max_diff={max_diff}")
+    return max_diff
 
 
 def _pack_samples(samples: list[tuple[np.ndarray, np.ndarray, np.ndarray]]) -> list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
@@ -420,6 +466,7 @@ def main() -> None:
         torch.manual_seed(args.seed)
         np.random.seed(args.seed)
         model = TrajectoryBenchNet(in_dim, variant, channels=128, hidden=96).to(device)
+        pad_diff = _verify_padding_invariance(model, in_dim, device)
         params = model.param_breakdown()
         opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-4)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs, eta_min=1e-4)
@@ -478,6 +525,7 @@ def main() -> None:
         }
         results[variant] = {
             "params": params,
+            "padding_invariance_max_abs_diff": round(pad_diff, 8),
             "train_seconds": train_s,
             "best_epoch": best_ep,
             "history": history,
@@ -499,7 +547,7 @@ def main() -> None:
             "train_dropout_range": [0.0, 0.55],
             "val_dropout_rates": [0.0, 0.30, 0.50, 0.70],
             "selection_split": "30pct",
-            "hardware": {"device": dev_name, "torch": torch.__version__},
+            "hardware": {"device": dev_name, "execution_device": str(device), "torch": torch.__version__},
             "data_gen_seconds": gen_s,
             "total_wall_seconds": round(time.perf_counter() - t_all, 2),
         },
