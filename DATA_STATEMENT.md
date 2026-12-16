@@ -4,15 +4,16 @@
 
 ## 1. 公开资产来源与合规性
 
-1. **纯合成训练与评测数据（`training/synth_generator.py`、`demo_synthetic/generate_demo.py`）**
-   - 所有合成航迹、行为标签与检索基准均由作者在比赛公开物理定义与任务规范下独立编写的参数化运动学仿真器生成，不包含任何中国电科“网信杯”官方 Stage 1 或 Stage 2 原始航迹点、真实题干或官方标注。
+1. **纯合成训练与评测数据（`training/synth_generator.py`、`training/train_adsb_phase.py`、`demo_synthetic/generate_demo.py`）**
+   - Model #1 使用 `training/synth_generator.py` 通用多任务航迹仿真器训练，Model #2 使用 `training/train_adsb_phase.py` 内置的独立 ADS-B 飞行阶段仿真器（最多 768 帧均匀时间网格）训练。所有合成航迹、行为标签与检索基准均由作者在比赛公开物理定义与任务规范下独立编写的参数化运动学仿真器生成，不包含任何中国电科“网信杯”官方 Stage 1 或 Stage 2 原始航迹点、真实题干或官方标注。
    - 所有单元测试样例（`tests/`，616 项）均为手工构造的小规模数值与协议测试用例。
 
-2. **自训练轻量模型权重（`weights/`）**
-   - `weights/traj_sem_net.pt`（Model #1 v9，`11,912,991` 参数，45.5 MiB）与 `weights/adsb_phase_net.pt`（Model #2，`2,529,416` 参数，9.7 MiB）均仅使用本仓库纯合成数据训练生成，未包含任何赛事真实样本记忆，亦未对第三方开源大语言模型权重进行二次分发或微调。
+2. **自训练轻量模型权重（`weights/`）与训练标签对齐边界说明**
+   - `weights/traj_sem_net.pt`（Model #1 v9，`11,912,991` 参数，45.5 MiB，SHA-256 `4c30703a1db8dcf992f24c4472bcfb64e5a932dc5ac3c13954224a3eb32bb49c`）与 `weights/adsb_phase_net.pt`（Model #2，`2,529,416` 参数，9.7 MiB，SHA-256 `91a9163dc848d11d4b264d92881d46620f8f0e0e6a9fab5364ff53313b8384c1`）均仅使用纯合成数据训练生成，未包含任何赛事真实样本记忆，亦未对第三方开源大语言模型权重进行二次分发或微调。
+   - 复查发现原训练数据生成路径在清洗移除首部异常点引起 `start_epoch` 变化时未对训练标签执行同步时钟偏移补偿。本仓库现已在 `training/synth_generator.py`（升级至 `DATA_VERSION=5` / `train_val_tensors_v5.pt`）与 `training/train_adsb_phase.py` 中修复该问题；但 `weights/` 中已分发的竞赛权重检查点及其内部保存验证指标（97.70% / 98.31%）仍来自修复前的原训练流程，尚未重新训练。第 2 章与第 5 章全部独立消融（400 轨 Model #1、200 轨 Model #2 与不规则采样 BiCfC 对照）已在评测侧显式执行时钟原点对齐（且 200 轨 Model #2 消融集发生原点偏移的轨数为 0）。
 
 3. **可控实验与匿名聚合遥测（`experiments/`）**
-   - `experiments/results_component_ablations.json` 与 `experiments/results_cfc_benchmark.json` 为本机 RTX 4060 运行纯合成可控实验生成的原始 JSON 快照，均可由任课教师使用本仓库脚本独立复现。
+   - `experiments/results_component_ablations.json` 与 `experiments/results_cfc_benchmark.json` 为本机 RTX 4060 运行纯合成可控实验生成的原始 JSON 快照。公开仓库可复查终版模型及其可控实验流程；历史 v8 对照行保留于原始快照，重新运行对应对照需额外通过 `--v8-weights` 提供历史权重；另需说明，`experiments/run_component_ablations.py` 在快照生成后补充了 `execution_device` 运行环境记录字段。
    - `experiments/anonymized_competition_summary.json` 仅汇总公开报告中已披露的脱敏聚合统计量（数据集总规模、版本耗时、线上公开 A 榜得分与汇总遥测计数），不含任何个体航迹、坐标、题号、题干文本或原始运行日志。
 
 ## 2. 严格禁止且未包含的受限资产

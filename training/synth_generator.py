@@ -59,8 +59,8 @@ PARK, TAXI, TAKEOFF, CLIMB, CRUISE, DESCENT, APPROACH, LAND = range(8)
 LINE, SHUTTLE, ORBIT, FIGURE_EIGHT, RACETRACK, PARKED, GROUND, DEPART, ARRIVE, COMPLEX = range(10)
 AIR_PATTERNS = (LINE, SHUTTLE, ORBIT, FIGURE_EIGHT, RACETRACK, COMPLEX)
 AIR_PROBABILITIES = (.39, .13, .16, .11, .12, .09)
-CACHE_NAME = "train_val_tensors_v4.pt"
-DATA_VERSION = 4
+CACHE_NAME = "train_val_tensors_v5.pt"
+DATA_VERSION = 5  # v5 fixes cleaning start_epoch clock-offset alignment on labels (distributed v9 weights trained on pre-fix v4)
 DEFAULT_N_TRAIN, DEFAULT_N_VAL = 36_000, 3_000
 
 
@@ -577,9 +577,11 @@ def _generate_chunk(job):
         if split == "val" and i < 400:
             benchmark.append(track)
         if i < size:
-            grid, f = extract_track_grid_features(track.cleaned(with_heading=i % 5 == 0))
+            cleaned = track.cleaned(with_heading=i % 5 == 0)
+            grid, f = extract_track_grid_features(cleaned)
+            clock_offset = cleaned.start_epoch - track.epoch
             features.append(f.astype(np.float16))
-            labels.append(track.grid_labels(grid))
+            labels.append(track.grid_labels(grid + clock_offset))
             spans.append((grid[0], grid[-1]))
     return features, labels, spans, benchmark
 

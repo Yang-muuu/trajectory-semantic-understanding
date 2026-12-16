@@ -247,8 +247,9 @@ def _simulate_one_adsb_flight(rng: np.random.Generator, idx: int, *, hard=False)
     epoch0 = 1735689600.0 + float(idx * 60)
     tr = clean_track_from_arrays(f"adsb_{idx:05d}", epoch0 + t_rel_shifted, lon, lat, alt, spd)
     grid, feats = extract_adsb_phase_features(tr, max_frames=ADSB_MAX_FRAMES)
-    # Exact ground-truth label on uniform grid
-    grid_abs = grid + w_start
+    # Exact ground-truth label on uniform grid (compensate cleaning start_epoch shift)
+    clock_offset = float(tr.start_epoch) - epoch0
+    grid_abs = grid + w_start + clock_offset
     leg_g = np.clip(np.searchsorted(edges[1:], grid_abs, side="right"), 0, len(legs) - 1)
     y_grid = np.array([legs[int(i)][0] for i in leg_g], dtype=np.uint8)
     return grid, feats, y_grid
