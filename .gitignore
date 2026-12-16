@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+data/
+demo_synthetic/input/
+demo_synthetic/output/
+experiments/outputs/*.pt
+*.rar
+*.zip
+*.log
+.DS_Store
