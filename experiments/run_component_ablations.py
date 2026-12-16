@@ -186,18 +186,20 @@ def _physics_paths_on_grids(tracks: list[CleanTrack], grids: list[np.ndarray]) -
 def _apply_dropout(st: sg.SyntheticTrack, drop_rate: float, rng: np.random.Generator) -> sg.SyntheticTrack:
     if drop_rate <= 0.0:
         return st
-    n = len(st.observations)
+    obs = st.observations
+    n = len(obs)
     if n <= 6:
         return st
     keep = rng.random(n) >= drop_rate
-    keep[0] = True
-    keep[-1] = True
+    # Preserve true chronological endpoints even when synthetic observations are shuffled.
+    keep[int(np.argmin(obs[:, 0]))] = True
+    keep[int(np.argmax(obs[:, 0]))] = True
     if keep.sum() < 4:
-        idx = np.linspace(0, n - 1, 4, dtype=int)
-        keep[idx] = True
+        order = np.argsort(obs[:, 0], kind="stable")
+        keep[order[np.linspace(0, n - 1, 4, dtype=int)]] = True
     return sg.SyntheticTrack(
         track_id=st.track_id, domain=st.domain, epoch=st.epoch,
-        observations=st.observations[keep].copy(), edges=st.edges, labels=st.labels,
+        observations=obs[keep].copy(), edges=st.edges, labels=st.labels,
     )
 
 
@@ -339,11 +341,19 @@ def main() -> None:
     alt_miss_frac = float(np.mean([(~tr.alt_valid).mean() for tr in clean_400]))
     spd_miss_frac = float(np.mean([(~tr.spd_valid).mean() for tr in clean_400]))
     p_clean, grids_c, lat_c = _predict_model1_paths(seg_v9, clean_400, use_viterbi=True)
-    truth_c = {h: [st.grid_labels(g)[:, hi] for st, g in zip(synth_400, grids_c)] for hi, h in enumerate(ns.HEADS)}
+    # Align grid timestamps back to st.epoch using tr.start_epoch - st.epoch (zero clock-origin drift)
+    truth_c = {
+        h: [st.grid_labels(g + (tr.start_epoch - st.epoch))[:, hi] for st, tr, g in zip(synth_400, clean_400, grids_c)]
+        for hi, h in enumerate(ns.HEADS)
+    }
     m_clean = _eval_paths_against_truth(p_clean, truth_c)
+    m_clean_3h = _eval_paths_against_truth({h: p_clean[h] for h in ("alt", "spd", "planar")}, {h: truth_c[h] for h in ("alt", "spd", "planar")})
 
     p_raw, grids_r, _ = _predict_model1_paths(seg_v9, raw_400, use_viterbi=True)
-    truth_r = {h: [st.grid_labels(g)[:, hi] for st, g in zip(synth_400, grids_r)] for hi, h in enumerate(ns.HEADS)}
+    truth_r = {
+        h: [st.grid_labels(g + (tr.start_epoch - st.epoch))[:, hi] for st, tr, g in zip(synth_400, raw_400, grids_r)]
+        for hi, h in enumerate(ns.HEADS)
+    }
     m_raw = _eval_paths_against_truth(p_raw, truth_r)
     exp1_cleaning = {
         "n_tracks": len(synth_400),
@@ -371,6 +381,7 @@ def main() -> None:
     exp2_model1 = {
         "n_tracks": len(synth_400),
         "physics_only_3heads": m_phys,
+        "model1_v9_3heads_reference": m_clean_3h,
         "model1_v9_11.91M_viterbi": {**m_clean, "params": m1_v9_params, "latency_ms_per_track": round(1000.0 * lat_c / len(clean_400), 3)},
         "model1_v9_11.91M_argmax": {**m_argmax, "params": m1_v9_params, "latency_ms_per_track": round(1000.0 * lat_argmax / len(clean_400), 3)},
         "model1_v9_random_control": m_rand,
@@ -416,7 +427,10 @@ def main() -> None:
         dropped = [_apply_dropout(st, rate, rng_drop) for st in synth_300]
         cleaned_d = [st.cleaned() for st in dropped]
         preds_d, grids_d, lat_d = _predict_model1_paths(seg_v9, cleaned_d, use_viterbi=True)
-        truth_d = {h: [st.grid_labels(g)[:, hi] for st, g in zip(dropped, grids_d)] for hi, h in enumerate(ns.HEADS)}
+        truth_d = {
+            h: [st.grid_labels(g + (tr.start_epoch - st.epoch))[:, hi] for st, tr, g in zip(dropped, cleaned_d, grids_d)]
+            for hi, h in enumerate(ns.HEADS)
+        }
         m_d = _eval_paths_against_truth(preds_d, truth_d)
         phys_d = _eval_paths_against_truth(_physics_paths_on_grids(cleaned_d, grids_d), {h: truth_d[h] for h in ("alt", "spd", "planar")})
         mean_dt = float(np.mean([np.median(np.diff(tr.rel_t)) for tr in cleaned_d if len(tr.rel_t) >= 2]))

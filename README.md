@@ -19,7 +19,14 @@
 
 ## 2. 教师快速复查与离线复现指南（无需赛事数据与外部 API）
 
-环境要求：**Python 3.12+**（`src/main.py` 强制校验 `>= 3.12`），依赖安装 `pip install -r requirements.txt`（可选 GPU 加速 PyTorch，CPU 亦可完整复现前两步）。
+环境要求：**Python 3.12+**（`src/main.py` 强制校验 `>= 3.12`）。安装基础数值依赖与 PyTorch / Pytest：
+
+```bash
+pip install -r requirements.txt
+pip install torch pytest
+```
+
+（本地实测环境：Python 3.12 / 3.13 + PyTorch 2.11.0+cu128 + RTX 4060；无 GPU 环境下 CPU 亦可完整复现步骤一与步骤二。）
 
 ### 步骤一：运行 616 项纯离线单元测试（约 6–15 秒）
 
@@ -96,11 +103,11 @@ trajectory-semantic-understanding/
 
 | 实验模块 | 关键对比配置 | 核心实测指标 | 原始结果文件 |
 |---|---|---|---|
-| 数据清洗消融（$N=400$） | 未清洗原始航迹 → 完整时空清洗 | 四头均值 Macro-F1：`81.86% → 97.83%`（`+15.97 pp`）；平面 Seg-F1：`66.76% → 99.00%` | `experiments/results_component_ablations.json` |
+| 数据清洗消融（$N=400$，时钟对齐） | 未清洗原始航迹 → 完整时空清洗 | 四头均值 Macro-F1：`81.86% → 97.87%`（`+16.01 pp`）；平面 Seg-F1：`66.76% → 99.00%` | `experiments/results_component_ablations.json` |
 | Model #1 容量与解码（$N=400$） | v9 (11.91M+Viterbi) vs 无 Viterbi vs v8 (4.66M) vs 随机对照 | 均值 Seg-F1：`98.26%` vs `97.68%` vs `96.00%` vs `4.67%` | `experiments/results_component_ablations.json` |
 | Stage B 检索消融（90 轨×6 族） | 完整融合 vs 去物理 vs 去 Allen vs 去修饰词 vs 随机 | Recall@10：`95.00%` → `93.33%` → `85.00%` → `83.33%` → `50.00%` | `experiments/results_component_ablations.json` |
-| 端到端合成基准（$N=400$） | Model #1 v9 vs v8 vs 随机权重（95% 配对自助法 CI） | Task 1：`88.0% / 86.0% / 70.0%`；Task 2 nDCG@10：`98.76% / 94.44% / 9.30%` | `experiments/results_component_ablations.json` |
-| 不规则采样液态网络对照（单种子 42） | MS-TCN (0.54M) vs BiGRU-$\Delta t$ (0.64M) vs BiCfC (0.75M) | 70% 缺失 Macro-F1：`83.68%` / `86.38%` / `82.57%`；常值 $\Delta t$ 探针降幅：`-0.22 / -0.12 / -0.72 pp` | `experiments/results_cfc_benchmark.json` |
+| 400 轨合成序列问答与累计时长检索（关闭 LLM） | Model #1 v9 vs v8 vs 随机权重（95% 配对自助法 CI） | Task 1：`88.0% / 86.0% / 70.0%`；Task 2 nDCG@10：`98.76% / 94.44% / 9.30%` | `experiments/results_component_ablations.json` |
+| 不规则采样液态网络对照（单种子 42，严格掩码） | MS-TCN (0.54M) vs BiGRU-$\Delta t$ (0.64M) vs BiCfC (0.75M) | 70% 缺失 Macro-F1：`84.21%` / `86.00%` / `83.06%`；BiCfC 解耦 $\Delta t$ 探针：联合 `-0.56 pp`（仅门控 `-0.29 pp` / 仅输入 `-0.15 pp`） | `experiments/results_cfc_benchmark.json` |
 
 ### 3.3 竞赛真实迭代与口径说明（严格区分已提交线上得分与未提交离线版本）
 

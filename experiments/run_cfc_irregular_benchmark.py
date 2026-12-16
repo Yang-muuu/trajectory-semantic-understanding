@@ -47,10 +47,12 @@ def _extract_irregular_sequence(
     n = len(obs)
     if drop_rate > 0.0 and n > 8:
         keep = rng.random(n) >= drop_rate
-        keep[0] = True
-        keep[-1] = True
+        # Preserve true chronological endpoints even when synthetic observations are shuffled.
+        keep[int(np.argmin(obs[:, 0]))] = True
+        keep[int(np.argmax(obs[:, 0]))] = True
         if keep.sum() < 6:
-            keep[np.linspace(0, n - 1, 6, dtype=int)] = True
+            order = np.argsort(obs[:, 0], kind="stable")
+            keep[order[np.linspace(0, n - 1, 6, dtype=int)]] = True
         st_sub = sg.SyntheticTrack(
             track_id=st.track_id, domain=st.domain, epoch=st.epoch,
             observations=obs[keep].copy(), edges=st.edges, labels=st.labels,
@@ -87,7 +89,9 @@ def _extract_irregular_sequence(
         dt_scaled = (dt / 30.0)[:, None]
         feat = np.concatenate([base_f, dt_norm, dt_scaled], axis=1)
 
-    labels = st_sub.grid_labels(t_obs).astype(np.int64)
+    # Align observation timestamps back to st_sub.epoch so relative-clock shifts never corrupt labels.
+    clock_offset = tr.start_epoch - st_sub.epoch
+    labels = st_sub.grid_labels(t_obs + clock_offset).astype(np.int64)
     return feat, (dt / 30.0).astype(np.float32), labels
 
 
@@ -153,10 +157,10 @@ class BiCfCLayer(nn.Module):
 
         h_b = x.new_zeros((bsz, self.hidden_size))
         b_out = [None] * seq_len
-        # Backward step uses dt_{t+1} (elapsed time to next observation)
+        # Backward step uses dt_{t+1} strictly for valid interior steps (0 at terminal valid index L-1 and padding).
         dt_bwd = torch.zeros_like(dt)
         if seq_len > 1:
-            dt_bwd[:, :-1] = dt[:, 1:]
+            dt_bwd[:, :-1] = torch.where(mask[:, 1:], dt[:, 1:], torch.zeros_like(dt[:, 1:]))
         for t in range(seq_len - 1, -1, -1):
             m = mask[:, t].unsqueeze(-1)
             h_next = self.bwd(x[:, t], h_b, dt_bwd[:, t])
@@ -214,7 +218,10 @@ class TrajectoryBenchNet(nn.Module):
 
     def forward(self, x: torch.Tensor, dt: torch.Tensor, lengths: torch.Tensor) -> dict[str, torch.Tensor]:
         # x: [B, T, F], dt: [B, T], lengths: [B]
-        h = self.tcn(self.stem(x.transpose(1, 2)))
+        mask = torch.arange(x.size(1), device=x.device)[None, :] < lengths[:, None]
+        # Zero padded positions before and after TCN to prevent padding-channel contamination.
+        x_masked = x * mask.unsqueeze(-1)
+        h = self.tcn(self.stem(x_masked.transpose(1, 2))) * mask.unsqueeze(1)
         if self.variant == "ms_tcn_only":
             out = self.seq_layer(h).transpose(1, 2)
         elif self.variant == "ms_tcn_bigru_dt":
@@ -224,7 +231,6 @@ class TrajectoryBenchNet(nn.Module):
             out, _ = nn.utils.rnn.pad_packed_sequence(seq_out, batch_first=True, total_length=x.size(1))
         else:
             ht = h.transpose(1, 2)
-            mask = torch.arange(x.size(1), device=x.device)[None, :] < lengths[:, None]
             out = self.seq_layer(ht, dt, mask)
         return {
             "alt": self.head_alt(out),
@@ -304,12 +310,16 @@ def _evaluate(
             x = x.to(device)
             d = d.to(device)
             lengths = lengths.to(device)
-            if dt_mode == "constant":
-                d = torch.full_like(d, const_dt_val)
-                d[:, 0] = 0.0
-                x = x.clone()
-                x[:, :, -1] = d
-                x[:, :, -2] = torch.log1p(d * 3.0)
+            idx_grid = torch.arange(d.size(1), device=device)[None, :]
+            valid_step = (idx_grid < lengths[:, None]) & (idx_grid > 0)
+            if dt_mode in ("constant_both", "constant_gate_only", "constant_input_only"):
+                d_const = torch.where(valid_step, torch.full_like(d, const_dt_val), d)
+                if dt_mode in ("constant_both", "constant_input_only"):
+                    x = x.clone()
+                    x[:, :, -1] = torch.where(valid_step, d_const, x[:, :, -1])
+                    x[:, :, -2] = torch.where(valid_step, torch.log1p(d_const * 3.0), x[:, :, -2])
+                if dt_mode in ("constant_both", "constant_gate_only"):
+                    d = d_const
             elif dt_mode == "permuted":
                 d = d.clone()
                 x = x.clone()
@@ -457,11 +467,13 @@ def main() -> None:
         for tag, ds in val_sets.items():
             eval_drop[tag] = _evaluate(model, ds, mean, std, device, dt_mode="true")
 
-        # Delta-t sensitivity probe on 70% missing rate (true vs constant mean vs permuted dt)
+        # Delta-t sensitivity probes on 70% missing rate (strictly masked; disentangling input vs gate)
         const_val = mean_dts["70pct"]["mean_dt_s"] / 30.0
         dt_probe_70 = {
             "true_dt": eval_drop["70pct"]["avg_macro_f1"],
-            "constant_dt": _evaluate(model, val_sets["70pct"], mean, std, device, dt_mode="constant", const_dt_val=const_val)["avg_macro_f1"],
+            "constant_dt": _evaluate(model, val_sets["70pct"], mean, std, device, dt_mode="constant_both", const_dt_val=const_val)["avg_macro_f1"],
+            "constant_input_only": _evaluate(model, val_sets["70pct"], mean, std, device, dt_mode="constant_input_only", const_dt_val=const_val)["avg_macro_f1"],
+            "constant_gate_only": _evaluate(model, val_sets["70pct"], mean, std, device, dt_mode="constant_gate_only", const_dt_val=const_val)["avg_macro_f1"],
             "permuted_dt": _evaluate(model, val_sets["70pct"], mean, std, device, dt_mode="permuted")["avg_macro_f1"],
         }
         results[variant] = {
