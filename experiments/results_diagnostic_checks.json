@@ -1,0 +1,93 @@
+{
+  "hardware": {
+    "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "execution_device": "cuda",
+    "torch": "2.11.0+cu128"
+  },
+  "wall_seconds": 16.44,
+  "mcq_option_only_hamming": {
+    "n_questions": 100,
+    "unique_min_count": 44,
+    "unique_min_correct": 44,
+    "four_way_ties": 56,
+    "other_ties": 0,
+    "first_candidate_acc": 0.56,
+    "uniform_tie_break_expected_acc": 0.58
+  },
+  "physics_projection_order": {
+    "total_grid_frames": 89664,
+    "uncovered_frames": {
+      "alt": 2049,
+      "spd": 2485,
+      "planar": 10855
+    },
+    "multi_covered_frames": {
+      "alt": 7969,
+      "spd": 7072,
+      "planar": 26863
+    },
+    "planar_multi_covered_pct": 29.96,
+    "forward_order": {
+      "avg_macro_f1": 0.4684,
+      "avg_segment_f1": 0.3959
+    },
+    "reverse_order": {
+      "avg_macro_f1": 0.5149,
+      "avg_segment_f1": 0.4941
+    }
+  },
+  "cleaning_identical_grid_subset": {
+    "n_total": 400,
+    "n_identical_grid": 387,
+    "n_boundary_diff": 13,
+    "n_start_diff": 8,
+    "max_start_diff_s": 28.79,
+    "n_end_diff": 6,
+    "max_end_diff_s": 29.27,
+    "subset_uncleaned": {
+      "avg_macro_f1": 0.8218,
+      "avg_segment_f1": 0.8223,
+      "planar_segment_f1": 0.6702
+    },
+    "subset_cleaned": {
+      "avg_macro_f1": 0.9783,
+      "avg_segment_f1": 0.9821,
+      "planar_segment_f1": 0.9897
+    }
+  },
+  "stress_300_grid_lengths": {
+    "0pct": {
+      "min": 10,
+      "median": 257,
+      "max": 512,
+      "n_capped_512": 18
+    },
+    "30pct": {
+      "min": 14,
+      "median": 257,
+      "max": 512,
+      "n_capped_512": 18
+    },
+    "50pct": {
+      "min": 14,
+      "median": 257,
+      "max": 512,
+      "n_capped_512": 18
+    },
+    "70pct": {
+      "min": 4,
+      "median": 257,
+      "max": 512,
+      "n_capped_512": 18
+    }
+  },
+  "cfc_val_drop70_mapping": {
+    "n_val": 600,
+    "drop_rate": 0.7,
+    "total_input_steps": 40413,
+    "total_unique_grid_indices": 33017,
+    "tracks_with_duplicate_mapping": 310,
+    "intervals_clipped_gt_300s": 121,
+    "max_raw_interval_s": 1265.34
+  }
+}
